@@ -56,7 +56,7 @@
           </svg>
         </div>
         <div class="title" id="dropTitle">Click or drop an image here</div>
-        <div class="hint">JPG / PNG &nbsp;·&nbsp; single image &nbsp;·&nbsp; up to ~10 MB</div>
+        <div class="hint">JPG / PNG &nbsp;·&nbsp; single image &nbsp;·&nbsp; up to 4 MB</div>
         <div class="he">לחצו או גררו תמונה לכאן</div>
         <div class="filechip" id="fileChip">No file</div>
       </div>
@@ -77,7 +77,7 @@
 
       <div class="footnote">
         Backbone: frozen <strong>MobileNetV3-Small</strong> (ImageNet) → 576-dim features →
-        Random Forest head. Training set: 642 images, 70 / 15 / 15 split.
+        Logistic-regression head (model v2, new front camera). Trained on 2,207 frames; accuracy measured on held-out events.
       </div>
     </div>
 
