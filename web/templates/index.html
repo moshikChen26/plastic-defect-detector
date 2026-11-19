@@ -25,19 +25,42 @@
     </div>
   </div>
 
+  <div class="model-bar">
+    <div class="model-pick">
+      <label for="modelSelect">Model <span class="he-inline">/ מודל</span></label>
+      <select id="modelSelect">
+        {% for m in models %}
+        <option value="{{ m.id }}" {% if m.default %}selected{% endif %}>{{ m.name }}{% if m.default %} (default){% endif %}</option>
+        {% endfor %}
+      </select>
+      <span class="version-badge" id="versionBadge">{{ current.id }}</span>
+      <span class="default-tag" id="defaultTag">latest · default</span>
+    </div>
+    <div class="model-desc">
+      <span id="modelDesc">{{ current.description }}</span>
+      <span class="sep">·</span>
+      Trained <span id="modelTrained">{{ current.trained_at }}</span>
+      <div class="he" id="modelDescHe">{{ current.description_he }}</div>
+    </div>
+  </div>
+
   <div class="stats">
     <div class="stat">
       <div class="label"><span class="accent-dot"></span>Binary head — test acc</div>
-      <div class="value">{{ "%.1f"|format(bin_acc*100) }}%</div>
+      <div class="value" id="statBinAcc">{{ "%.1f"|format(current.metrics.binary_accuracy*100) }}%</div>
     </div>
     <div class="stat">
       <div class="label"><span class="accent-dot"></span>Binary head — ROC-AUC</div>
-      <div class="value">{{ "%.3f"|format(bin_auc) }}</div>
+      <div class="value" id="statAuc">{{ "%.3f"|format(current.metrics.binary_roc_auc) }}</div>
     </div>
     <div class="stat">
       <div class="label"><span class="accent-dot"></span>Defect-type — test acc</div>
-      <div class="value">{{ "%.1f"|format(mc_acc*100) }}%</div>
+      <div class="value" id="statMcAcc">{{ "%.1f"|format(current.metrics.multiclass_accuracy*100) }}%</div>
     </div>
+  </div>
+  <div class="stats-note">
+    <span id="metricsNote">{{ current.metrics_note }}</span>
+    <div class="he" id="metricsNoteHe">{{ current.metrics_note_he }}</div>
   </div>
 
   <div class="grid">
@@ -77,7 +100,7 @@
 
       <div class="footnote">
         Backbone: frozen <strong>MobileNetV3-Small</strong> (ImageNet) → 576-dim features →
-        Logistic-regression head (model v2, new front camera). Trained on 2,207 frames; accuracy measured on held-out events.
+        a classifier head per model version (v2: logistic regression, v1: random forest).
       </div>
     </div>
 
@@ -128,14 +151,12 @@
 
         <div class="footnote">
           <div>
-            Held-out test-set accuracy:
-            binary <strong>{{ "%.1f"|format(bin_acc*100) }}%</strong> ·
-            defect-type <strong>{{ "%.1f"|format(mc_acc*100) }}%</strong>
+            Analyzed with model <strong id="resultModel">—</strong> ·
+            binary acc <strong id="resultBinAcc">—</strong> ·
+            defect-type acc <strong id="resultMcAcc">—</strong>
           </div>
           <div class="he">
-            דיוק על קבוצת בדיקה: בינארי
-            <strong>{{ "%.1f"|format(bin_acc*100) }}%</strong>,
-            סוג בעיה <strong>{{ "%.1f"|format(mc_acc*100) }}%</strong>
+            נבדק עם מודל <strong id="resultModelHe">—</strong>
           </div>
         </div>
       </div>
@@ -155,6 +176,7 @@
   </symbol>
 </svg>
 
+<script>window.MODELS = {{ models|tojson }};</script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

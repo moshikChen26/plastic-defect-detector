@@ -10,6 +10,9 @@ const busy       = document.getElementById('busy');
 const emptyState = document.getElementById('emptyState');
 const resultBody = document.getElementById('resultBody');
 
+const modelSelect = document.getElementById('modelSelect');
+const MODELS = Object.fromEntries((window.MODELS || []).map(m => [m.id, m]));
+
 let currentFile = null;
 
 const fmtPct = x => (x * 100).toFixed(1) + '%';
@@ -84,6 +87,30 @@ dropzone.addEventListener('drop', e => {
 
 resetBtn.addEventListener('click', resetAll);
 
+function showModel(id) {
+  const m = MODELS[id];
+  if (!m) return;
+  document.getElementById('versionBadge').textContent = m.id;
+  document.getElementById('versionBadge').classList.toggle('old', !m.default);
+  document.getElementById('defaultTag').classList.toggle('hidden', !m.default);
+  document.getElementById('modelDesc').textContent = m.description;
+  document.getElementById('modelDescHe').textContent = m.description_he;
+  document.getElementById('modelTrained').textContent = m.trained_at;
+  document.getElementById('statBinAcc').textContent = fmtPct(m.metrics.binary_accuracy);
+  document.getElementById('statAuc').textContent = m.metrics.binary_roc_auc.toFixed(3);
+  document.getElementById('statMcAcc').textContent = fmtPct(m.metrics.multiclass_accuracy);
+  document.getElementById('metricsNote').textContent = m.metrics_note;
+  document.getElementById('metricsNoteHe').textContent = m.metrics_note_he;
+}
+
+modelSelect.addEventListener('change', () => {
+  showModel(modelSelect.value);
+  // a result from another model would be misleading next to the new model's stats
+  emptyState.classList.remove('hidden');
+  resultBody.classList.add('hidden');
+});
+showModel(modelSelect.value);
+
 goBtn.addEventListener('click', async () => {
   if (!currentFile) return;
   goBtn.disabled = true;
@@ -91,6 +118,7 @@ goBtn.addEventListener('click', async () => {
 
   const fd = new FormData();
   fd.append('image', currentFile);
+  fd.append('model', modelSelect.value);
   try {
     const r = await fetch('/predict', { method: 'POST', body: fd });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -152,6 +180,13 @@ function renderResult(j) {
     });
   } else {
     defectBlock.classList.add('hidden');
+  }
+
+  if (j.model) {
+    document.getElementById('resultModel').textContent = j.model.name;
+    document.getElementById('resultModelHe').textContent = j.model.name_he;
+    document.getElementById('resultBinAcc').textContent = fmtPct(j.model.metrics.binary_accuracy);
+    document.getElementById('resultMcAcc').textContent = fmtPct(j.model.metrics.multiclass_accuracy);
   }
 
   if (window.innerWidth < 880) {

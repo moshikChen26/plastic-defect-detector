@@ -14,3 +14,6 @@ v2/*.log
 # manifests contain local file paths
 manifest.csv
 v2/manifest_v2.csv
+
+# local tooling
+.claude/

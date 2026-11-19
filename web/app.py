@@ -1,10 +1,12 @@
 """
-Lightweight web app for the v2 defect model (Vercel deployment).
+Lightweight web app for the defect models (Vercel deployment).
 Same UI and /predict JSON as model_output/app.py, but runs with
 numpy + onnxruntime + pillow only (no torch / scikit-learn).
+Several model versions are served; the page lets the user pick one
+(form field "model"), and the newest one is the default.
 
 Local run:   python app.py   ->  http://localhost:5000
-Model files: model/backbone.onnx + model/heads.json (from export_web_model.py)
+Model files: model/models.json + model/<version>/... (from export_web_model.py)
 """
 import io
 import json
@@ -30,41 +32,17 @@ LABEL_DISPLAY = {
     "other_problem":        {"en": "Other problem",         "he": "בעיה אחרת"},
 }
 
-HEADS = json.loads((MODEL_DIR / "heads.json").read_text(encoding="utf-8"))
-PRE = HEADS["preprocess"]
-METRICS = HEADS["metrics"]
-DEFAULT_THRESHOLD = float(HEADS.get("threshold", 0.5))
-SESSION = ort.InferenceSession(str(MODEL_DIR / "backbone.onnx"), providers=["CPUExecutionProvider"])
-
-_MEAN = np.array(PRE["mean"], dtype=np.float32).reshape(3, 1, 1)
-_STD = np.array(PRE["std"], dtype=np.float32).reshape(3, 1, 1)
+REGISTRY = json.loads((MODEL_DIR / "models.json").read_text(encoding="utf-8"))
+DEFAULT_MODEL = REGISTRY["default"]
+BACKBONE = ort.InferenceSession(str(MODEL_DIR / "backbone.onnx"), providers=["CPUExecutionProvider"])
 
 
-def _head(name):
-    h = HEADS[name]
+def _logreg(h):
     return (np.array(h["mean"], np.float32), np.array(h["scale"], np.float32),
             np.array(h["coef"], np.float32), np.array(h["intercept"], np.float32), h["classes"])
 
 
-BIN = _head("binary")
-MC = _head("multiclass")
-
-
-def preprocess(img):
-    img = img.convert("RGB")
-    w, h = img.size
-    l, t, r, b = PRE["roi_box"]
-    img = img.crop((int(l * w), int(t * h), int(r * w), int(b * h)))
-    img = img.resize((PRE["size"], PRE["size"]), Image.BILINEAR)
-    x = np.asarray(img, dtype=np.float32).transpose(2, 0, 1) / 255.0
-    return ((x - _MEAN) / _STD)[None].astype(np.float32)
-
-
-def features(img):
-    return SESSION.run(None, {"image": preprocess(img)})[0][0]
-
-
-def proba(head, f):
+def _logreg_proba(head, f):
     mean, scale, coef, intercept, classes = head
     z = coef @ ((f - mean) / scale) + intercept
     if len(z) == 1:  # binary logistic regression
@@ -74,11 +52,73 @@ def proba(head, f):
     return dict(zip(classes, e / e.sum()))
 
 
-def predict(img, threshold=DEFAULT_THRESHOLD):
-    f = features(img)
-    p_problem = float(proba(BIN, f)[1])
+class Model:
+    def __init__(self, spec):
+        self.spec = spec
+        self.id = spec["id"]
+        self.pre = spec["preprocess"]
+        self.mean = np.array(self.pre["mean"], np.float32).reshape(3, 1, 1)
+        self.std = np.array(self.pre["std"], np.float32).reshape(3, 1, 1)
+        head = spec["head"]
+        if head["type"] == "logreg":
+            h = json.loads((MODEL_DIR / head["file"]).read_text(encoding="utf-8"))
+            self.bin, self.mc = _logreg(h["binary"]), _logreg(h["multiclass"])
+        else:  # sklearn pipelines converted to ONNX
+            opts = dict(providers=["CPUExecutionProvider"])
+            self.bin = ort.InferenceSession(str(MODEL_DIR / head["binary"]), **opts)
+            self.mc = ort.InferenceSession(str(MODEL_DIR / head["multiclass"]), **opts)
+            self.mc_classes = head["multiclass_classes"]
+
+    def preprocess(self, img):
+        img = img.convert("RGB")
+        pre, size = self.pre, self.pre["size"]
+        if pre["variant"] == "roi":
+            w, h = img.size
+            l, t, r, b = pre["roi_box"]
+            img = img.crop((int(l * w), int(t * h), int(r * w), int(b * h)))
+            img = img.resize((size, size), Image.BILINEAR)
+        elif pre["variant"] == "center":  # torchvision Resize(256) + CenterCrop(224)
+            w, h = img.size
+            short, long_ = (w, h) if w <= h else (h, w)
+            new_short, new_long = pre["resize"], int(pre["resize"] * long_ / short)
+            nw, nh = (new_short, new_long) if w <= h else (new_long, new_short)
+            img = img.resize((nw, nh), Image.BILINEAR)
+            top, left = int(round((nh - size) / 2.0)), int(round((nw - size) / 2.0))
+            img = img.crop((left, top, left + size, top + size))
+        else:
+            raise ValueError(pre["variant"])
+        x = np.asarray(img, dtype=np.float32).transpose(2, 0, 1) / 255.0
+        return ((x - self.mean) / self.std)[None].astype(np.float32)
+
+    def features(self, img):
+        return BACKBONE.run(None, {"image": self.preprocess(img)})[0][0]
+
+    def probas(self, f):
+        if self.spec["head"]["type"] == "logreg":
+            return float(_logreg_proba(self.bin, f)[1]), _logreg_proba(self.mc, f)
+        x = f[None].astype(np.float32)
+        pb = self.bin.run(["probabilities"], {"features": x})[0][0]
+        pm = self.mc.run(["probabilities"], {"features": x})[0][0]
+        return float(pb[1]), dict(zip(self.mc_classes, pm.tolist()))
+
+
+MODELS = {m["id"]: Model(m) for m in REGISTRY["models"]}
+
+
+def model_info(m):
+    s = m.spec
+    info = {k: s[k] for k in ["id", "name", "name_he", "trained_at", "description", "description_he",
+                              "metrics", "metrics_note", "metrics_note_he", "threshold"]}
+    info["default"] = m.id == DEFAULT_MODEL
+    return info
+
+
+def predict(img, model_id=None, threshold=None):
+    m = MODELS[model_id or DEFAULT_MODEL]
+    if threshold is None:
+        threshold = float(m.spec["threshold"])
+    p_problem, mc = m.probas(m.features(img))
     is_problem = p_problem >= threshold
-    mc = proba(MC, f)
     ranking = sorted(({"class": c, "prob": float(p)} for c, p in mc.items() if c != "normal"),
                      key=lambda d: d["prob"], reverse=True)
     defect = ranking[0] if is_problem else None
@@ -91,11 +131,12 @@ def predict(img, threshold=DEFAULT_THRESHOLD):
         "defect_type_display": LABEL_DISPLAY[defect["class"]] if defect else None,
         "defect_confidence": defect["prob"] if defect else None,
         "top3_defects": [{**d, "display": LABEL_DISPLAY[d["class"]]} for d in ranking[:3]],
-        "model_test_accuracy": METRICS["binary_accuracy"],
-        "model_test_roc_auc": METRICS["binary_roc_auc"],
-        "defect_classifier_test_accuracy": METRICS["multiclass_accuracy"],
+        "model_test_accuracy": m.spec["metrics"]["binary_accuracy"],
+        "model_test_roc_auc": m.spec["metrics"]["binary_roc_auc"],
+        "defect_classifier_test_accuracy": m.spec["metrics"]["multiclass_accuracy"],
         "threshold": threshold,
-        "model_version": HEADS["model_version"],
+        "model_version": m.id,
+        "model": model_info(m),
     }
 
 
@@ -114,8 +155,14 @@ def _cors(resp):
 
 @app.route("/")
 def index():
-    return render_template("index.html", bin_acc=METRICS["binary_accuracy"],
-                           bin_auc=METRICS["binary_roc_auc"], mc_acc=METRICS["multiclass_accuracy"])
+    models = [model_info(m) for m in MODELS.values()]
+    return render_template("index.html", models=models, default_model=DEFAULT_MODEL,
+                           current=model_info(MODELS[DEFAULT_MODEL]))
+
+
+@app.route("/models")
+def models_endpoint():
+    return jsonify({"default": DEFAULT_MODEL, "models": [model_info(m) for m in MODELS.values()]})
 
 
 @app.route("/predict", methods=["OPTIONS"])
@@ -128,12 +175,16 @@ def predict_endpoint():
     f = request.files.get("image")
     if f is None:
         return jsonify({"error": "no image uploaded"}), 400
+    model_id = request.form.get("model") or DEFAULT_MODEL
+    if model_id not in MODELS:
+        return jsonify({"error": f"unknown model {model_id!r}", "available": list(MODELS)}), 400
     try:
-        threshold = float(request.form.get("threshold", DEFAULT_THRESHOLD))
+        thr = request.form.get("threshold")
+        threshold = float(thr) if thr else None
         img = Image.open(io.BytesIO(f.read()))
     except Exception as e:  # noqa: BLE001
         return jsonify({"error": f"could not read image: {e}"}), 400
-    return jsonify(predict(img, threshold))
+    return jsonify(predict(img, model_id, threshold))
 
 
 @app.errorhandler(404)
@@ -149,10 +200,11 @@ def too_large(_):
 
 @app.route("/healthz")
 def healthz():
-    return jsonify({"ok": True, "model_version": HEADS["model_version"],
-                    "trained_at": HEADS["trained_at"],
-                    "binary_test_accuracy": METRICS["binary_accuracy"],
-                    "multiclass_test_accuracy": METRICS["multiclass_accuracy"]})
+    d = MODELS[DEFAULT_MODEL].spec
+    return jsonify({"ok": True, "default_model": DEFAULT_MODEL, "models": list(MODELS),
+                    "trained_at": d["trained_at"],
+                    "binary_test_accuracy": d["metrics"]["binary_accuracy"],
+                    "multiclass_test_accuracy": d["metrics"]["multiclass_accuracy"]})
 
 
 if __name__ == "__main__":
