@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Plastic-Plate POC</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg-1:#0b1120; --bg-2:#0f172a;
+  --surface:#111c33; --surface-2:#18243f; --surface-3:#1f2d4d;
+  --border:#243454; --border-strong:#2f4470;
+  --text:#e6edf7; --muted:#8aa0c0; --muted-2:#5e7595;
+  --accent:#4f9bff; --accent-2:#38d3ee;
+  --green:#22c55e; --green-bg:#06281a;
+  --red:#ef4444;   --red-bg:#2a0e0e;
+  --shadow:0 6px 28px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;color:var(--text);
+  background:
+    radial-gradient(1100px 600px at 80% -10%, rgba(56,211,238,.10), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(79,155,255,.10), transparent 60%),
+    linear-gradient(180deg,var(--bg-1),var(--bg-2));
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  padding:36px 18px 60px;-webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:760px;margin:0 auto}
+
+.header{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.logo{
+  width:42px;height:42px;border-radius:12px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  display:flex;align-items:center;justify-content:center;color:#06121f;
+  font-weight:700;box-shadow:var(--shadow);flex:0 0 auto;
+}
+h1{margin:0;font-size:24px;letter-spacing:.2px}
+.sub{color:var(--muted);font-size:13px;margin:6px 0 24px;line-height:1.55}
+.sub .he{direction:rtl;display:block;color:var(--muted-2);margin-top:2px}
+
+.stat-row{
+  display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;
+}
+.stat-pill{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:999px;padding:8px 14px;font-size:12px;color:var(--muted);
+  display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;
+}
+.stat-pill b{color:var(--text);font-weight:600}
+.stat-pill .dot{
+  width:6px;height:6px;border-radius:50%;background:var(--accent);
+}
+
+.card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:16px;padding:22px;box-shadow:var(--shadow);
+  margin-bottom:18px;
+}
+.card h2{
+  margin:0 0 14px;font-size:12px;color:var(--muted);
+  text-transform:uppercase;letter-spacing:1px;font-weight:600;
+}
+
+input[type=file]{position:absolute;left:-9999px;opacity:0}
+.dropzone{
+  position:relative;min-height:200px;
+  border:1.5px dashed var(--border-strong);border-radius:14px;
+  background:linear-gradient(180deg,rgba(36,52,84,.30),rgba(36,52,84,.08));
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:26px 22px;cursor:pointer;outline:none;
+  transition:border-color .15s,background .15s,transform .05s;
+}
+.dropzone:hover{border-color:var(--accent);background:rgba(79,155,255,.06)}
+.dropzone.drag{border-color:var(--accent-2);background:rgba(56,211,238,.10);transform:scale(1.005)}
+.dropzone:focus-visible{box-shadow:0 0 0 3px rgba(79,155,255,.35)}
+.dropzone .icon{
+  width:54px;height:54px;border-radius:14px;
+  background:rgba(79,155,255,.12);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;margin-bottom:14px;
+}
+.dropzone .title{font-size:16px;font-weight:600}
+.dropzone .hint{color:var(--muted);font-size:13px;margin-top:6px}
+.dropzone .he{direction:rtl;color:var(--muted-2);font-size:12px;margin-top:4px}
+.dropzone .filechip{
+  display:none;margin-top:14px;padding:6px 14px;font-size:12px;
+  border-radius:999px;background:var(--surface-3);color:var(--text);
+  border:1px solid var(--border);max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.dropzone.has-file .icon{background:rgba(34,197,94,.14);color:var(--green)}
+.dropzone.has-file .filechip{display:inline-block}
+
+.preview-wrap{margin-top:16px;display:none}
+.preview-wrap.visible{display:block}
+.preview{
+  width:100%;max-height:300px;object-fit:contain;
+  background:#07101e;border:1px solid var(--border);
+  border-radius:12px;display:block;
+}
+
+.actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.btn{
+  appearance:none;border:0;cursor:pointer;
+  padding:11px 18px;border-radius:10px;font-size:14px;font-weight:600;
+  transition:transform .05s,box-shadow .12s,background .12s,opacity .12s;
+}
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  color:#06121f;box-shadow:0 6px 16px rgba(79,155,255,.25);
+}
+.btn-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 22px rgba(79,155,255,.32)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.btn-ghost{background:transparent;border:1px solid var(--border-strong);color:var(--text)}
+.btn-ghost:hover{background:var(--surface-2)}
+
+.spinner-wrap{display:none;align-items:center;gap:10px;margin-top:14px;color:var(--muted);font-size:13px}
+.spinner-wrap.visible{display:inline-flex}
+.spinner{
+  width:18px;height:18px;border:2.5px solid var(--border-strong);
+  border-top-color:var(--accent);border-radius:50%;animation:spin .9s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.verdict-banner{
+  display:none;align-items:center;gap:14px;
+  padding:22px;border-radius:14px;
+}
+.verdict-banner.visible{display:flex}
+.verdict-banner.ok      {background:var(--green-bg);border:1px solid #134e2a}
+.verdict-banner.problem {background:var(--red-bg);  border:1px solid #5a1818}
+.verdict-banner .v-icon{
+  width:56px;height:56px;border-radius:14px;
+  display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+}
+.verdict-banner.ok .v-icon     {background:rgba(34,197,94,.18); color:#4ade80}
+.verdict-banner.problem .v-icon{background:rgba(239,68,68,.18); color:#fca5a5}
+.verdict-banner .v-text{display:flex;flex-direction:column;min-width:0}
+.verdict-banner .v-en{font-size:24px;font-weight:700;line-height:1.2;word-break:break-word}
+.verdict-banner .v-he{font-size:14px;color:var(--muted);margin-top:4px;direction:rtl;text-align:left}
+
+.row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:14px;gap:10px}
+.row + .row{border-top:1px solid var(--border)}
+.row .k{color:var(--muted)}
+.row .v{font-weight:600;font-variant-numeric:tabular-nums}
+
+.bar{height:8px;background:var(--surface-3);border-radius:999px;overflow:hidden;margin-top:8px}
+.bar > div{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .4s ease}
+.ok-bar > div     {background:linear-gradient(90deg,#16a34a,#4ade80)}
+.problem-bar > div{background:linear-gradient(90deg,#dc2626,#f87171)}
+
+.error{
+  display:none;background:var(--red-bg);border:1px solid #5a1818;
+  border-radius:10px;padding:12px 14px;margin-top:14px;color:#fca5a5;font-size:13px;
+}
+.error.visible{display:block}
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <div class="logo">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.9 2.9M16.2 16.2l2.9 2.9M4.9 19.1l2.9-2.9M16.2 7.8l2.9-2.9"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Plastic-Plate POC</h1>
+      <div class="sub">
+        Upload an image of the machine's exit window — get a binary verdict: <strong>OK</strong> or <strong>Problem</strong>.
+        <span class="he">העלאת תמונה ממכונת הייצור — תוצאה: תקין או בעיה.</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-pill"><span class="dot"></span>Model test accuracy: <b id="modelAcc">—</b></div>
+    <div class="stat-pill"><span class="dot"></span>Backend: <b id="backendStatus">checking…</b></div>
+  </div>
+
+  <div class="card">
+    <h2>1. Upload</h2>
+
+    <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Click or drop an image to upload">
+      <div class="icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <div class="title" id="dropTitle">Click or drop an image here</div>
+      <div class="hint">JPG / PNG &nbsp;·&nbsp; single image &nbsp;·&nbsp; up to ~10 MB</div>
+      <div class="he">לחצו או גררו תמונה לכאן</div>
+      <div class="filechip" id="fileChip">No file</div>
+    </div>
+
+    <input id="fileInput" type="file" accept="image/*">
+
+    <div class="preview-wrap" id="previewWrap">
+      <img id="preview" class="preview" alt="preview">
+    </div>
+
+    <div class="actions">
+      <button id="goBtn" class="btn btn-primary" disabled>Analyze image</button>
+      <button id="resetBtn" class="btn btn-ghost hidden">Reset</button>
+    </div>
+    <div id="busy" class="spinner-wrap">
+      <div class="spinner"></div><span>Running model… (~2-3 s)</span>
+    </div>
+    <div id="errorBox" class="error"></div>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none">
+    <h2>2. Result</h2>
+
+    <div id="verdictBanner" class="verdict-banner">
+      <div class="v-icon" id="verdictIcon"></div>
+      <div class="v-text">
+        <span class="v-en" id="verdictEn">—</span>
+        <span class="v-he" id="verdictHe">—</span>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="k">Prediction confidence&nbsp;/&nbsp;<span style="direction:rtl">ביטחון התחזית</span></span>
+      <span class="v" id="confidence">—</span>
+    </div>
+    <div class="bar ok-bar" id="confBarWrap"><div id="confBar" style="width:0%"></div></div>
+
+    <div class="row" style="margin-top:12px">
+      <span class="k">Model test accuracy&nbsp;/&nbsp;<span style="direction:rtl">דיוק המודל</span></span>
+      <span class="v" id="testAcc">—</span>
+    </div>
+  </div>
+
+</div>
+
+<svg style="display:none">
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <polyline points="20 6 9 17 4 12" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24">
+    <path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+          fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<script>
+// ============================================================
+// CONFIG — change BACKEND_URL if your Flask app runs elsewhere
+// ============================================================
+const BACKEND_URL = 'http://localhost:5000';
+
+// ----- DOM refs -----
+const dropzone     = document.getElementById('dropzone');
+const fileInput    = document.getElementById('fileInput');
+const fileChip     = document.getElementById('fileChip');
+const dropTitle    = document.getElementById('dropTitle');
+const previewWrap  = document.getElementById('previewWrap');
+const preview      = document.getElementById('preview');
+const goBtn        = document.getElementById('goBtn');
+const resetBtn     = document.getElementById('resetBtn');
+const busy         = document.getElementById('busy');
+const errorBox     = document.getElementById('errorBox');
+const resultCard   = document.getElementById('resultCard');
+const verdictBanner= document.getElementById('verdictBanner');
+const verdictIcon  = document.getElementById('verdictIcon');
+const verdictEn    = document.getElementById('verdictEn');
+const verdictHe    = document.getElementById('verdictHe');
+const confidenceEl = document.getElementById('confidence');
+const confBarWrap  = document.getElementById('confBarWrap');
+const confBar      = document.getElementById('confBar');
+const testAccEl    = document.getElementById('testAcc');
+const modelAccEl   = document.getElementById('modelAcc');
+const backendStat  = document.getElementById('backendStatus');
+
+let currentFile = null;
+
+const fmtPct   = x => (x * 100).toFixed(1) + '%';
+const fmtBytes = n => n < 1024 ? n + ' B'
+                     : n < 1048576 ? (n/1024).toFixed(1) + ' KB'
+                     : (n/1048576).toFixed(1) + ' MB';
+
+const ICON_CHECK = '<svg width="32" height="32"><use href="#i-check"/></svg>';
+const ICON_WARN  = '<svg width="32" height="32"><use href="#i-warn"/></svg>';
+
+// ----- backend health probe -----
+(async () => {
+  try {
+    const r = await fetch(BACKEND_URL + '/healthz');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    backendStat.textContent = 'online';
+    backendStat.style.color = 'var(--green)';
+    if (j.binary_test_accuracy != null) {
+      modelAccEl.textContent = fmtPct(j.binary_test_accuracy);
+    }
+  } catch (e) {
+    backendStat.textContent = 'offline — start run_ui.bat';
+    backendStat.style.color = 'var(--red)';
+    modelAccEl.textContent = 'n/a';
+  }
+})();
+
+// ----- file selection -----
+function setFile(f) {
+  if (!f) return;
+  if (!f.type.startsWith('image/')) {
+    showError('Please choose an image file (JPG / PNG).');
+    return;
+  }
+  hideError();
+  currentFile = f;
+  goBtn.disabled = false;
+  resetBtn.classList.remove('hidden');
+  dropzone.classList.add('has-file');
+  dropTitle.textContent = 'Image ready — click "Analyze image"';
+  fileChip.textContent  = f.name + '  ·  ' + fmtBytes(f.size);
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    preview.src = e.target.result;
+    previewWrap.classList.add('visible');
+  };
+  reader.readAsDataURL(f);
+}
+
+function resetAll() {
+  currentFile = null;
+  fileInput.value = '';
+  goBtn.disabled = true;
+  resetBtn.classList.add('hidden');
+  dropzone.classList.remove('has-file');
+  dropTitle.textContent = 'Click or drop an image here';
+  fileChip.textContent = '';
+  preview.src = '';
+  previewWrap.classList.remove('visible');
+  resultCard.style.display = 'none';
+  verdictBanner.classList.remove('visible','ok','problem');
+  hideError();
+}
+
+function showError(msg) {
+  errorBox.textContent = msg;
+  errorBox.classList.add('visible');
+}
+function hideError() {
+  errorBox.classList.remove('visible');
+}
+
+// ----- dropzone events -----
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+});
+fileInput.addEventListener('change', e => setFile(e.target.files[0]));
+
+['dragenter','dragover'].forEach(ev =>
+  dropzone.addEventListener(ev, e => {
+    e.preventDefault(); e.stopPropagation();
+    dropzone.classList.add('drag');
+  })
+);
+dropzone.addEventListener('dragleave', e => {
+  e.preventDefault(); e.stopPropagation();
+  if (e.target === dropzone) dropzone.classList.remove('drag');
+});
+dropzone.addEventListener('drop', e => {
+  e.preventDefault(); e.stopPropagation();
+  dropzone.classList.remove('drag');
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) setFile(f);
+});
+
+resetBtn.addEventListener('click', resetAll);
+
+// ----- predict -----
+goBtn.addEventListener('click', async () => {
+  if (!currentFile) return;
+  goBtn.disabled = true;
+  busy.classList.add('visible');
+  hideError();
+
+  const fd = new FormData();
+  fd.append('image', currentFile);
+  try {
+    const r = await fetch(BACKEND_URL + '/predict', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    renderResult(j);
+  } catch (err) {
+    showError('Prediction failed: ' + err.message + ' — make sure run_ui.bat is running.');
+  } finally {
+    busy.classList.remove('visible');
+    goBtn.disabled = false;
+  }
+});
+
+// ----- render (binary verdict only — no defect type) -----
+function renderResult(j) {
+  const isProblem = j.verdict === 'problem';
+
+  resultCard.style.display = 'block';
+  verdictBanner.classList.add('visible');
+  verdictBanner.classList.toggle('problem', isProblem);
+  verdictBanner.classList.toggle('ok', !isProblem);
+
+  verdictIcon.innerHTML = isProblem ? ICON_WARN : ICON_CHECK;
+  verdictEn.textContent = isProblem ? 'Problem detected' : 'Normal';
+  verdictHe.textContent = isProblem ? 'זוהתה בעיה'      : 'תקין';
+
+  confidenceEl.textContent = fmtPct(j.main_confidence);
+  confBarWrap.classList.toggle('problem-bar', isProblem);
+  confBarWrap.classList.toggle('ok-bar', !isProblem);
+  confBar.style.width = (j.main_confidence * 100).toFixed(1) + '%';
+
+  testAccEl.textContent = fmtPct(j.model_test_accuracy);
+  modelAccEl.textContent = fmtPct(j.model_test_accuracy);
+
+  resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>

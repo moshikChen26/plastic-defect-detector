@@ -1,0 +1,220 @@
+================================================================================
+  Plastic-Plate Defect Detector  —  Technical Explanation / מסמך הסבר טכני
+================================================================================
+
+מסמך זה מסביר את הפתרון שנבנה לזיהוי בעיות בתהליך ייצור לוחות פלסטיק
+מתמונות של פתח היציאה של המכונה.
+
+--------------------------------------------------------------------------------
+TL;DR
+--------------------------------------------------------------------------------
+* גישה: Transfer Learning. רשת CNN מאומנת מראש (MobileNetV3-Small על ImageNet)
+  משמשת כ-feature extractor *קפוא*, ועל גבי הפיצ'רים מאומן classifier "קלאסי"
+  מ-scikit-learn.
+* שני ראשים נפרדים:
+    - בינארי     : Normal / Problem    (Random Forest)
+    - רב-מחלקתי  : 7 סוגי בעיה + Normal (Random Forest)
+* תוצאות על test-set מוחזק (99 תמונות):
+    - בינארי     : Accuracy 93.9% , ROC-AUC 0.976 , Recall(Problem) 91.7%
+    - רב-מחלקתי  : Accuracy 85.9%
+* Dataset: 642 תמונות, פיצול 70/15/15 (train/val/test) עם stratify לפי class.
+
+================================================================================
+1. במה השתמשנו לבניית המודל
+================================================================================
+
+Stack טכנולוגי
+--------------
+| רכיב                | בחירה                            | למה                              |
+|---------------------|----------------------------------|----------------------------------|
+| שפה                 | Python 3.10                      | סטנדרט בעולם ה-ML                |
+| Deep-Learning fwk   | PyTorch 2.x + torchvision        | טעינת רשתות pretrained מוכנות    |
+| רשת backbone        | MobileNetV3-Small (ImageNet)     | קלה (~1.5M params), מהירה ב-CPU |
+| Classical ML        | scikit-learn                     | RF / LogReg / GB מובנים          |
+| עיבוד תמונה         | Pillow (PIL)                     | טעינת JPG/PNG                    |
+| Persist             | joblib (.joblib), NumPy (.npz)   | שמירה/טעינה של מודלים ופיצ'רים  |
+| Web backend         | Flask                            | קל, מספיק לשרת inference יחיד    |
+| Web frontend        | HTML5 + CSS + Vanilla JS         | ללא תלות בכלים, רץ על file://    |
+
+הסיבה לארכיטקטורה הזו (ולא end-to-end fine-tuning):
+- ה-dataset קטן (642 תמונות) ⇒ fine-tuning של רשת מלאה היה גורם ל-overfitting.
+- backbone קפוא + RF נותן מודל שיציב, מהיר לאימון (שניות במקום שעות),
+  ומריץ inference ב-CPU תוך ~2-3 שניות לתמונה — בלי GPU.
+- אפשר לאמן ראש חדש על אותם פיצ'רים תוך פחות משלוש דקות.
+
+================================================================================
+2. אלגוריתמים בהם השתמשנו
+================================================================================
+
+שלב א' — חילוץ פיצ'רים (Feature Extraction)
+--------------------------------------------
+לכל תמונה:
+  Resize(256) → CenterCrop(224) → Normalize(ImageNet mean/std)
+  → MobileNetV3-Small.features → AvgPool → Flatten
+  ⇒ וקטור פיצ'רים בגודל 576.
+
+שלב ב' — סלקציית מודל (Model Selection) על ה-Validation set
+-----------------------------------------------------------
+התחרו שלושה מועמדים, כולם עם class_weight=balanced (חשוב כי יש חוסר איזון
+בין Normal ל-Problem):
+
+| Algorithm                           | Val Accuracy | Val ROC-AUC |
+|-------------------------------------|--------------|-------------|
+| Logistic Regression                 | 97.9%        | 0.987       |
+| Random Forest (400 trees)           | 97.9%        | 0.994 ✓     |
+| Gradient Boosting                   | 97.9%        | 0.988       |
+
+נבחר: Random Forest — בזכות ה-ROC-AUC הגבוה ביותר.
+
+שלב ג' — אימון הראש הסופי
+-------------------------
+- ראש בינארי     : RandomForestClassifier(n_estimators=400, class_weight=balanced)
+- ראש רב-מחלקתי  : RandomForestClassifier(n_estimators=400, class_weight=balanced)
+שמירה כ-classifier.joblib ו-classifier_multiclass.joblib.
+
+שלב ד' — Inference Pipeline (זמן ריצה)
+--------------------------------------
+Image → PREPROCESS → BACKBONE (576-dim) → BIN_MODEL.predict_proba
+                                       └→ MC_MODEL.predict_proba  (אם בעיה)
+החלטה: p(problem) ≥ 0.5 → "problem", אחרת "normal".
+
+================================================================================
+3. פירוט התהליך + טבלת קבצים
+================================================================================
+
+הצעדים בסדר הביצוע
+-------------------
+  1. build_manifest.py     — סרק את התיקיות (Normal/, Problems/, Classified/*),
+                             יצר manifest.csv עם נתיב + label בינארי + label רב-מחלקתי,
+                             והוסיף stratified split (train/val/test, seed=42).
+  2. extract_features.py   — לכל תמונה הריץ את ה-backbone הקפוא וייצר
+                             features.npz (מטריצה (642, 576) + labels + splits).
+                             *זוהי הפעולה היקרה*. לאחר שלב זה האימון הופך מהיר.
+  3. train_classifier.py   — אימן ובחר בין logreg/rf/gb (ראש בינארי),
+                             ייצר classifier.joblib + metrics.json.
+  4. train_multiclass.py   — אימן RF רב-מחלקתי על אותם פיצ'רים,
+                             ייצר classifier_multiclass.joblib + metrics_multiclass.json.
+  5. plot_results.py       — Confusion matrix + ROC curve כקבצי PNG.
+  6. app.py + UI           — שרת Flask שטוען את ה-backbone והראשים, ושני ממשקים:
+                             index.html (מלא, עם סוג בעיה ו-Top-3) ו-POC.html
+                             (פשוט, רק תקין/בעיה + ביטחון).
+
+טבלת קבצים — מה כל קובץ עושה
+-----------------------------
+| קובץ                          | סוג         | תפקיד                                                                    |
+|-------------------------------|-------------|--------------------------------------------------------------------------|
+| build_manifest.py             | סקריפט      | סריקת ה-dataset → manifest.csv עם labels ו-stratified split              |
+| extract_features.py           | סקריפט      | חילוץ פיצ'רים מה-backbone → features.npz                                |
+| train_classifier.py           | סקריפט      | אימון הראש הבינארי (RF/LogReg/GB), בחירה לפי val, שמירה                 |
+| train_multiclass.py           | סקריפט      | אימון הראש הרב-מחלקתי (RF) על אותם פיצ'רים                              |
+| plot_results.py               | סקריפט      | יצירת confusion_matrix.png + roc_curve.png                              |
+| predict.py                    | סקריפט      | CLI: predict.py path/to/image.jpg → JSON תוצאה                          |
+| app.py                        | שרת         | Flask: routes /, /predict, /healthz, CORS עבור POC.html                  |
+| run_ui.bat                    | launcher    | יצירת venv + pip install + הפעלת app.py (Windows one-click)             |
+| requirements.txt              | תלויות      | flask, torch (CPU), torchvision, scikit-learn, joblib, pillow, numpy    |
+| templates/index.html          | UI מלא      | ממשק שלם (verdict + סוג בעיה + Top-3 + סטטיסטיקות)                       |
+| static/app.css                | סטיילים     | CSS מלא של הממשק המלא                                                   |
+| static/app.js                 | לוגיקה      | drag-and-drop, preview, fetch /predict, render                          |
+| POC.html                      | UI מינימלי  | קובץ בודד עצמאי — רק "תקין/בעיה" + ביטחון + דיוק                         |
+| classifier.joblib             | מודל        | הראש הבינארי המאומן (Random Forest)                                     |
+| classifier_multiclass.joblib  | מודל        | הראש הרב-מחלקתי המאומן (Random Forest)                                  |
+| features.npz                  | cache       | פיצ'רים שחולצו מכל ה-dataset — מאיץ אימון חוזר                          |
+| manifest.csv                  | metadata    | רשימת קבצים + labels + assignment ל-train/val/test                       |
+| metrics.json                  | תוצאות      | מטריקות הראש הבינארי (val + test, confusion, ROC-AUC)                   |
+| metrics_multiclass.json       | תוצאות      | מטריקות הראש הרב-מחלקתי                                                  |
+| confusion_matrix.png          | פלט         | ויזואליזציה של ה-confusion matrix על test                                |
+| roc_curve.png                 | פלט         | עקומת ROC על test                                                       |
+| README.md                     | תיעוד       | סקירה כללית של הפרויקט                                                  |
+| explanation.txt               | תיעוד       | הקובץ הזה                                                               |
+
+================================================================================
+4. איך להמשיך לאמן את המודל עם dataset חדש
+================================================================================
+
+ישנם שני תרחישים. בחרו לפי המצב.
+
+תרחיש A — תוספת תמונות לאותם class-ים קיימים (Normal / 7 סוגי בעיה)
+-------------------------------------------------------------------
+זה התרחיש הצפוי ברוב המקרים (אספתם עוד תמונות מהמכונה).
+
+צעד 1: שימו את התמונות החדשות בתיקיות הקיימות לפי הקטגוריה:
+    Normal/                          ← תמונות תקינות חדשות
+    Problems/                        ← בעיות לא מסווגות (הוא יסומן Other)
+    Classified/Folds/                ← בעיות מסוג Folds
+    Classified/End_of_material/      ← וכו'
+    Classified/Side_tear/
+    ...
+
+צעד 2: הריצו את ה-pipeline מחדש מהשורש:
+    cd model_output
+    python build_manifest.py        # יוצר manifest.csv מחדש כולל החדשות
+    python extract_features.py      # מחלץ פיצ'רים *רק* לתמונות חדשות (incremental)
+    python train_classifier.py      # מאמן מחדש את הראש הבינארי
+    python train_multiclass.py      # מאמן מחדש את הראש הרב-מחלקתי
+    python plot_results.py          # מעדכן confusion + ROC
+
+צעד 3: בדקו את metrics.json החדש מול הישן.
+       אם הביצועים ירדו — בדקו את ה-confusion matrix לראות איזה class בעייתי.
+
+צעד 4: הפעילו מחדש את run_ui.bat — הוא יטען את המודלים החדשים אוטומטית.
+
+⚠ חשוב: שמרו backup של ה-joblib הקיימים לפני אימון חוזר:
+    copy classifier.joblib              classifier.backup.joblib
+    copy classifier_multiclass.joblib   classifier_multiclass.backup.joblib
+
+תרחיש B — הוספת סוג בעיה חדש (class חדש)
+------------------------------------------
+לדוגמה: התגלתה תופעה חדשה "Color_drift" שלא הייתה ב-dataset המקורי.
+
+צעד 1: צרו תיקייה חדשה תחת Classified/:
+    Classified/Color_drift/
+    ושימו לפחות 30-40 תמונות (כלל אצבע — מינימום לאימון).
+
+צעד 2: עדכנו את רשימת ה-classes בקוד. בקובץ app.py בראש:
+    CLASS_ORDER = [
+        "normal",
+        "End_of_material",
+        ...
+        "Color_drift",          ← הוסיפו כאן
+        "other_problem",
+    ]
+    LABEL_DISPLAY["Color_drift"] = {"en": "Color drift", "he": "סטיית צבע"}
+
+   ובקובץ build_manifest.py — שאף הוא מכיר את הקטגוריות הקיימות
+   (וודאו שהקובץ סורק אוטומטית את כל התת-תיקיות תחת Classified/, אם לא — הוסיפו).
+
+צעד 3: הריצו מחדש כמו בתרחיש A:
+    python build_manifest.py
+    python extract_features.py
+    python train_classifier.py
+    python train_multiclass.py
+    python plot_results.py
+
+צעד 4: הפעילו מחדש את השרת.
+
+המלצות מקצועיות לאימון חוזר
+-----------------------------
+1. כמות מינימלית: רצוי ≥30 תמונות לכל class. פחות מזה — RF "ילמד בעל פה".
+2. איזון: אם class חדש קטן משמעותית, ה-class_weight=balanced כבר מטפל,
+   אבל עדיין שווה לבדוק recall ספציפי לאותו class ב-confusion matrix.
+3. Test-set: ה-split משתמש ב-seed=42 קבוע, אז עם dataset חדש - תמונות
+   חדשות יתפזרו בין train/val/test באופן דטרמיניסטי. אם רוצים בדיקה אובייקטיבית
+   — שמרו תמונות *חדשות לגמרי* בתיקייה נפרדת והריצו predict.py עליהן ידנית.
+4. Hybrid drift: אם תוסיפו הרבה תמונות שצולמו בתאורה/זווית שונות מאד,
+   שקלו fine-tuning של ה-backbone (לא רק הראש). זה דורש GPU וכמות נתונים
+   גדולה (>2000 תמונות) — אז זה כבר פרויקט נפרד.
+5. Confidence threshold: כרגע 0.5 (default). אם רוצים *פחות שגיאות מסוג
+   Type II* (החמצת בעיה אמיתית) — הורידו את ה-threshold ל-0.4. זה מגדיל
+   recall של problem במחיר יותר false alarms. הוא נשלח ל-app.py דרך
+   הפרמטר threshold ב-form.
+
+================================================================================
+המלצה אישית לקראת המשך
+================================================================================
+* החזיקו תיעוד של גרסאות ה-dataset (כמה תמונות בכל class, מתי נוספו).
+  אפשר פשוט לרשום ב-README.md או בקובץ נפרד.
+* שמרו את ה-metrics.json של כל אימון מתויג בתאריך, כדי לראות מגמה לאורך זמן.
+* כשיש אימון חדש שעובד טוב — שמרו את ה-features.npz ביחד עם ה-joblib
+  שלו (לאותו snapshot של ה-dataset). ככה תמיד תוכלו לחזור אחורה.
+
+================================================================================

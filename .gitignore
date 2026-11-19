@@ -1,0 +1,16 @@
+# environments / caches
+.venv/
+__pycache__/
+*.pyc
+.vercel/
+
+# large or local-only artifacts
+backups/
+*.npz
+app.zip
+*.log
+v2/*.log
+
+# manifests contain local file paths
+manifest.csv
+v2/manifest_v2.csv

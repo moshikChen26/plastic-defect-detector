@@ -1,0 +1,141 @@
+{
+  "val_scores": {
+    "logreg": {
+      "split": "val",
+      "accuracy": 0.9789473684210527,
+      "precision_problem": 1.0,
+      "recall_problem": 0.9655172413793104,
+      "f1_problem": 0.9824561403508771,
+      "precision_normal": 0.9487179487179487,
+      "recall_normal": 1.0,
+      "f1_normal": 0.9736842105263158,
+      "roc_auc": 0.9874184529356943,
+      "confusion_matrix": [
+        [
+          37,
+          0
+        ],
+        [
+          2,
+          56
+        ]
+      ],
+      "support": 95
+    },
+    "rf": {
+      "split": "val",
+      "accuracy": 0.9789473684210527,
+      "precision_problem": 1.0,
+      "recall_problem": 0.9655172413793104,
+      "f1_problem": 0.9824561403508771,
+      "precision_normal": 0.9487179487179487,
+      "recall_normal": 1.0,
+      "f1_normal": 0.9736842105263158,
+      "roc_auc": 0.994408201304753,
+      "confusion_matrix": [
+        [
+          37,
+          0
+        ],
+        [
+          2,
+          56
+        ]
+      ],
+      "support": 95
+    },
+    "gb": {
+      "split": "val",
+      "accuracy": 0.9789473684210527,
+      "precision_problem": 1.0,
+      "recall_problem": 0.9655172413793104,
+      "f1_problem": 0.9824561403508771,
+      "precision_normal": 0.9487179487179487,
+      "recall_normal": 1.0,
+      "f1_normal": 0.9736842105263158,
+      "roc_auc": 0.9883504193849021,
+      "confusion_matrix": [
+        [
+          37,
+          0
+        ],
+        [
+          2,
+          56
+        ]
+      ],
+      "support": 95
+    }
+  },
+  "best_model": "rf",
+  "test_metrics": {
+    "split": "test",
+    "accuracy": 0.9393939393939394,
+    "precision_problem": 0.9821428571428571,
+    "recall_problem": 0.9166666666666666,
+    "f1_problem": 0.9482758620689655,
+    "precision_normal": 0.8837209302325582,
+    "recall_normal": 0.9743589743589743,
+    "f1_normal": 0.926829268292683,
+    "roc_auc": 0.9758547008547008,
+    "confusion_matrix": [
+      [
+        38,
+        1
+      ],
+      [
+        5,
+        55
+      ]
+    ],
+    "support": 99
+  },
+  "per_sub_class_test": {
+    "End_of_material": {
+      "count": 10,
+      "true_label": "problem",
+      "detected_as_problem": 10,
+      "recall": 1.0
+    },
+    "Excessive_levitation": {
+      "count": 1,
+      "true_label": "problem",
+      "detected_as_problem": 1,
+      "recall": 1.0
+    },
+    "Folds": {
+      "count": 29,
+      "true_label": "problem",
+      "detected_as_problem": 29,
+      "recall": 1.0
+    },
+    "Side_tear": {
+      "count": 1,
+      "true_label": "problem",
+      "detected_as_problem": 1,
+      "recall": 1.0
+    },
+    "normal": {
+      "count": 39,
+      "true_label": "normal",
+      "detected_as_normal": 38,
+      "specificity": 0.9743589743589743
+    },
+    "problems_root": {
+      "count": 12,
+      "true_label": "problem",
+      "detected_as_problem": 7,
+      "recall": 0.5833333333333334
+    },
+    "tearing_process": {
+      "count": 7,
+      "true_label": "problem",
+      "detected_as_problem": 7,
+      "recall": 1.0
+    }
+  },
+  "feature_dim": 576,
+  "n_train": 448,
+  "n_val": 95,
+  "n_test": 99
+}
