@@ -3,7 +3,7 @@ Lightweight web app for the v2 defect model (Vercel deployment).
 Same UI and /predict JSON as model_output/app.py, but runs with
 numpy + onnxruntime + pillow only (no torch / scikit-learn).
 
-Local run:   python api/index.py   ->  http://localhost:5000
+Local run:   python app.py   ->  http://localhost:5000
 Model files: model/backbone.onnx + model/heads.json (from export_web_model.py)
 """
 import io
@@ -15,7 +15,7 @@ import onnxruntime as ort
 from flask import Flask, jsonify, render_template, request
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 MODEL_DIR = ROOT / "model"
 
 LABEL_DISPLAY = {
@@ -134,6 +134,12 @@ def predict_endpoint():
     except Exception as e:  # noqa: BLE001
         return jsonify({"error": f"could not read image: {e}"}), 400
     return jsonify(predict(img, threshold))
+
+
+@app.errorhandler(404)
+def not_found(_):
+    return jsonify({"error": "not found", "path": request.path,
+                    "script_root": request.script_root}), 404
 
 
 @app.errorhandler(413)
