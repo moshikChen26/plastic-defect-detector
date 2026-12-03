@@ -7,7 +7,7 @@
    "name_he": "v3 · מצלמת חזית חדשה, דצמבר 2026",
    "description": "Retrained on the updated new-camera dataset (Dec 2026), incl. light-material normals. Latest.",
    "description_he": "אומן על ה-dataset המעודכן של המצלמה החדשה (דצמבר 2026), כולל תקינות עם חומר בהיר. העדכני ביותר.",
-   "trained_at": "2026-12-03 18:57",
+   "trained_at": "2026-12-03 19:08",
    "preprocess": {
     "variant": "roi",
     "roi_box": [
@@ -34,9 +34,9 @@
    },
    "threshold": 0.5,
    "metrics": {
-    "binary_accuracy": 0.9602230483271376,
-    "binary_roc_auc": 0.9043523032707725,
-    "multiclass_accuracy": 0.8423791821561338
+    "binary_accuracy": 0.9496330887258172,
+    "binary_roc_auc": 0.9163907626297007,
+    "multiclass_accuracy": 0.7541694462975317
    },
    "metrics_note": "Measured on new-camera events held out from training (that version's dataset).",
    "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון (ב-dataset של אותה גרסה)."
@@ -78,8 +78,8 @@
     "binary_roc_auc": 0.9946232552038303,
     "multiclass_accuracy": 0.7494336202990485
    },
-   "metrics_note": "Measured on new-camera events held out from training (that version's dataset). On the v3 dataset: accuracy 95.7%, normals recognised 64% (v3: 78%).",
-   "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון (ב-dataset של אותה גרסה). על ה-dataset של v3: דיוק 95.7%, זיהוי תקינות 64% (ב-v3: 78%)."
+   "metrics_note": "Measured on new-camera events held out from training (that version's dataset). On the v3 dataset: accuracy 96.1%, normals recognised 64% (v3: 71%).",
+   "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון (ב-dataset של אותה גרסה). על ה-dataset של v3: דיוק 96.1%, זיהוי תקינות 64% (ב-v3: 71%)."
   },
   {
    "id": "v1",
@@ -124,8 +124,8 @@
     "binary_roc_auc": 0.9758547008547008,
     "multiclass_accuracy": 0.8585858585858586
    },
-   "metrics_note": "Measured on old-camera images. On new-camera images (v3 dataset): accuracy 87.0%, ROC-AUC 0.774.",
-   "metrics_note_he": "נמדד על תמונות ממצלמות ישנות. על תמונות מהמצלמה החדשה (dataset של v3): דיוק 87.0%, ROC-AUC 0.774."
+   "metrics_note": "Measured on old-camera images. On new-camera images (v3 dataset): accuracy 87.5%, ROC-AUC 0.775.",
+   "metrics_note_he": "נמדד על תמונות ממצלמות ישנות. על תמונות מהמצלמה החדשה (dataset של v3): דיוק 87.5%, ROC-AUC 0.775."
   }
  ]
 }
