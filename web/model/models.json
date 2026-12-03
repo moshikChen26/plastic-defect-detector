@@ -1,13 +1,53 @@
 {
- "default": "v2",
+ "default": "v3",
  "models": [
   {
+   "id": "v3",
+   "name": "v3 · new front camera, Dec 2026",
+   "name_he": "v3 · מצלמת חזית חדשה, דצמבר 2026",
+   "description": "Retrained on the updated new-camera dataset (Dec 2026), incl. light-material normals. Latest.",
+   "description_he": "אומן על ה-dataset המעודכן של המצלמה החדשה (דצמבר 2026), כולל תקינות עם חומר בהיר. העדכני ביותר.",
+   "trained_at": "2026-12-03 18:57",
+   "preprocess": {
+    "variant": "roi",
+    "roi_box": [
+     0.0,
+     0.055,
+     0.83,
+     1.0
+    ],
+    "size": 224,
+    "mean": [
+     0.485,
+     0.456,
+     0.406
+    ],
+    "std": [
+     0.229,
+     0.224,
+     0.225
+    ]
+   },
+   "head": {
+    "type": "logreg",
+    "file": "v3/heads.json"
+   },
+   "threshold": 0.5,
+   "metrics": {
+    "binary_accuracy": 0.9602230483271376,
+    "binary_roc_auc": 0.9043523032707725,
+    "multiclass_accuracy": 0.8423791821561338
+   },
+   "metrics_note": "Measured on new-camera events held out from training (that version's dataset).",
+   "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון (ב-dataset של אותה גרסה)."
+  },
+  {
    "id": "v2",
-   "name": "v2 · new front camera",
-   "name_he": "v2 · מצלמת חזית חדשה",
+   "name": "v2 · new front camera, Nov 2026",
+   "name_he": "v2 · מצלמת חזית חדשה, נובמבר 2026",
+   "description": "First retrain for the new front camera (Nov 2026).",
+   "description_he": "האימון הראשון למצלמת החזית החדשה (נובמבר 2026).",
    "trained_at": "2026-11-19 16:43",
-   "description": "Retrained for the new front camera (Nov 2026). Recommended.",
-   "description_he": "אומן מחדש למצלמת החזית החדשה (נובמבר 2026). מומלץ.",
    "preprocess": {
     "variant": "roi",
     "roi_box": [
@@ -38,8 +78,8 @@
     "binary_roc_auc": 0.9946232552038303,
     "multiclass_accuracy": 0.7494336202990485
    },
-   "metrics_note": "Measured on new-camera events held out from training.",
-   "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון."
+   "metrics_note": "Measured on new-camera events held out from training (that version's dataset). On the v3 dataset: accuracy 95.7%, normals recognised 64% (v3: 78%).",
+   "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון (ב-dataset של אותה גרסה). על ה-dataset של v3: דיוק 95.7%, זיהוי תקינות 64% (ב-v3: 78%)."
   },
   {
    "id": "v1",
@@ -84,8 +124,8 @@
     "binary_roc_auc": 0.9758547008547008,
     "multiclass_accuracy": 0.8585858585858586
    },
-   "metrics_note": "Measured on old-camera images. On new-camera images: accuracy 91.0%, ROC-AUC 0.936.",
-   "metrics_note_he": "נמדד על תמונות ממצלמות ישנות. על תמונות מהמצלמה החדשה: דיוק 91.0%, ROC-AUC 0.936."
+   "metrics_note": "Measured on old-camera images. On new-camera images (v3 dataset): accuracy 87.0%, ROC-AUC 0.774.",
+   "metrics_note_he": "נמדד על תמונות ממצלמות ישנות. על תמונות מהמצלמה החדשה (dataset של v3): דיוק 87.0%, ROC-AUC 0.774."
   }
  ]
 }

@@ -17,3 +17,5 @@ v2/manifest_v2.csv
 
 # local tooling
 .claude/
+v3/manifest_v3.csv
+v3/*.log

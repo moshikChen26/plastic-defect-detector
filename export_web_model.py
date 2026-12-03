@@ -3,13 +3,14 @@ Export all model versions to a lightweight format for the web deployment (web/).
 
   web/model/backbone.onnx      MobileNetV3-Small feature extractor (shared by all versions)
   web/model/models.json        registry: versions, preprocessing, metrics, default version
-  web/model/v2/heads.json      v2 logistic-regression heads as plain weights (numpy in the app)
+  web/model/v2/heads.json      v2/v3 logistic-regression heads as plain weights (numpy in the app)
+  web/model/v3/...
   web/model/v1/binary.onnx     v1 random-forest heads converted with skl2onnx
   web/model/v1/multiclass.onnx
 
 The web app needs only numpy + onnxruntime + pillow (no torch / scikit-learn).
 Run after every retrain:   python export_web_model.py
-The newest version (first in VERSIONS) is the default on the web page.
+The newest version (first in NEW_CAMERA_VERSIONS) is the default on the web page.
 """
 import json
 from pathlib import Path
@@ -46,30 +47,47 @@ def sklearn_to_onnx(pipe, path):
     path.write_bytes(onx.SerializeToString())
 
 
-def export_v2():
-    meta = json.loads((V2 / "metrics_v2.json").read_text(encoding="utf-8"))
-    assert meta["preprocess"] == "roi" and meta["model"] == "logreg", meta["preprocess"]
-    d = OUT / "v2"
+# Retrained versions for the new front camera, newest first (the first one is the web default).
+NEW_CAMERA_VERSIONS = [
+    {"id": "v3", "name": "v3 · new front camera, Dec 2026", "name_he": "v3 · מצלמת חזית חדשה, דצמבר 2026",
+     "description": "Retrained on the updated new-camera dataset (Dec 2026), incl. light-material normals. Latest.",
+     "description_he": "אומן על ה-dataset המעודכן של המצלמה החדשה (דצמבר 2026), כולל תקינות עם חומר בהיר. העדכני ביותר."},
+    {"id": "v2", "name": "v2 · new front camera, Nov 2026", "name_he": "v2 · מצלמת חזית חדשה, נובמבר 2026",
+     "description": "First retrain for the new front camera (Nov 2026).",
+     "description_he": "האימון הראשון למצלמת החזית החדשה (נובמבר 2026)."},
+]
+
+
+def export_new_camera(info):
+    vid = info["id"]
+    vdir = HERE / vid
+    meta = json.loads((vdir / f"metrics_{vid}.json").read_text(encoding="utf-8"))
+    d = OUT / vid
     d.mkdir(parents=True, exist_ok=True)
-    heads = {"binary": logreg_to_dict(joblib.load(V2 / "classifier_v2.joblib")),
-             "multiclass": logreg_to_dict(joblib.load(V2 / "classifier_multiclass_v2.joblib"))}
-    (d / "heads.json").write_text(json.dumps(heads), encoding="utf-8")
+    pb = joblib.load(vdir / f"classifier_{vid}.joblib")
+    pm = joblib.load(vdir / f"classifier_multiclass_{vid}.joblib")
+    if meta["model"] == "logreg":
+        heads = {"binary": logreg_to_dict(pb), "multiclass": logreg_to_dict(pm)}
+        (d / "heads.json").write_text(json.dumps(heads), encoding="utf-8")
+        head = {"type": "logreg", "file": f"{vid}/heads.json"}
+    else:
+        sklearn_to_onnx(pb, d / "binary.onnx")
+        sklearn_to_onnx(pm, d / "multiclass.onnx")
+        head = {"type": "onnx", "binary": f"{vid}/binary.onnx", "multiclass": f"{vid}/multiclass.onnx",
+                "multiclass_classes": [str(c) for c in pm.named_steps["clf"].classes_]}
+    if meta["preprocess"] == "roi":
+        pre = {"variant": "roi", "roi_box": list(ROI_BOX), "size": 224, **IMAGENET}
+    elif meta["preprocess"] == "center":
+        pre = {"variant": "center", "resize": 256, "size": 224, **IMAGENET}
+    else:
+        raise SystemExit(f"{vid}: web app does not implement preprocessing {meta['preprocess']!r}")
     cv = meta["cv_binary@0.5"]
-    return {
-        "id": "v2",
-        "name": "v2 · new front camera",
-        "name_he": "v2 · מצלמת חזית חדשה",
-        "trained_at": meta["trained_at"],
-        "description": "Retrained for the new front camera (Nov 2026). Recommended.",
-        "description_he": "אומן מחדש למצלמת החזית החדשה (נובמבר 2026). מומלץ.",
-        "preprocess": {"variant": "roi", "roi_box": list(ROI_BOX), "size": 224, **IMAGENET},
-        "head": {"type": "logreg", "file": "v2/heads.json"},
-        "threshold": meta["recommended_threshold"],
-        "metrics": {"binary_accuracy": cv["accuracy"], "binary_roc_auc": cv["roc_auc"],
-                    "multiclass_accuracy": meta["cv_multiclass_accuracy"]},
-        "metrics_note": "Measured on new-camera events held out from training.",
-        "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון.",
-    }
+    return {**info, "trained_at": meta["trained_at"], "preprocess": pre, "head": head,
+            "threshold": meta["recommended_threshold"],
+            "metrics": {"binary_accuracy": cv["accuracy"], "binary_roc_auc": cv["roc_auc"],
+                        "multiclass_accuracy": meta["cv_multiclass_accuracy"]},
+            "metrics_note": "Measured on new-camera events held out from training (that version's dataset).",
+            "metrics_note_he": "נמדד על אירועים ממצלמה חדשה שלא נכללו באימון (ב-dataset של אותה גרסה)."}
 
 
 def export_v1():
@@ -80,7 +98,9 @@ def export_v1():
     sklearn_to_onnx(mc, d / "multiclass.onnx")
     m = json.loads((HERE / "metrics.json").read_text(encoding="utf-8"))["test_metrics"]
     mmc = json.loads((HERE / "metrics_multiclass.json").read_text(encoding="utf-8"))
-    on_new = json.loads((V2 / "metrics_v2.json").read_text(encoding="utf-8"))["old_model_on_new_camera"]
+    newest = next(v["id"] for v in NEW_CAMERA_VERSIONS
+                  if (HERE / v["id"] / f"metrics_{v['id']}.json").exists())
+    on_new = json.loads((HERE / newest / f"metrics_{newest}.json").read_text(encoding="utf-8"))["old_model_on_new_camera"]
     return {
         "id": "v1",
         "name": "v1 · old cameras",
@@ -94,9 +114,9 @@ def export_v1():
         "threshold": 0.5,
         "metrics": {"binary_accuracy": m["accuracy"], "binary_roc_auc": m["roc_auc"],
                     "multiclass_accuracy": mmc["test_accuracy"]},
-        "metrics_note": (f"Measured on old-camera images. On new-camera images: "
+        "metrics_note": (f"Measured on old-camera images. On new-camera images ({newest} dataset): "
                          f"accuracy {on_new['accuracy']:.1%}, ROC-AUC {on_new['roc_auc']:.3f}."),
-        "metrics_note_he": (f"נמדד על תמונות ממצלמות ישנות. על תמונות מהמצלמה החדשה: "
+        "metrics_note_he": (f"נמדד על תמונות ממצלמות ישנות. על תמונות מהמצלמה החדשה (dataset של {newest}): "
                             f"דיוק {on_new['accuracy']:.1%}, ROC-AUC {on_new['roc_auc']:.3f}."),
     }
 
@@ -107,7 +127,21 @@ def main():
                       input_names=["image"], output_names=["features"],
                       dynamic_axes={"image": {0: "batch"}, "features": {0: "batch"}},
                       opset_version=17, dynamo=False)
-    versions = [export_v2(), export_v1()]   # newest first = default
+    versions = [export_new_camera(v) for v in NEW_CAMERA_VERSIONS
+                if (HERE / v["id"] / f"classifier_{v['id']}.joblib").exists()] + [export_v1()]
+    # older versions: add how they score on the newest version's dataset, so the
+    # numbers on the page are not read as "older model is more accurate"
+    newest = json.loads((HERE / versions[0]["id"] / f"metrics_{versions[0]['id']}.json").read_text(encoding="utf-8"))
+    prev = newest.get("previous_model")
+    for v in versions[1:]:
+        if prev and prev["version"] == v["id"]:
+            a = prev["all_new_camera"]
+            v["metrics_note"] += (f" On the {versions[0]['id']} dataset: accuracy {a['accuracy']:.1%}, "
+                                  f"normals recognised {a['specificity_normal']:.0%} "
+                                  f"({versions[0]['id']}: {newest['cv_binary@0.5']['specificity_normal']:.0%}).")
+            v["metrics_note_he"] += (f" על ה-dataset של {versions[0]['id']}: דיוק {a['accuracy']:.1%}, "
+                                     f"זיהוי תקינות {a['specificity_normal']:.0%} "
+                                     f"(ב-{versions[0]['id']}: {newest['cv_binary@0.5']['specificity_normal']:.0%}).")
     (OUT / "models.json").write_text(json.dumps({"default": versions[0]["id"], "models": versions},
                                                 ensure_ascii=False, indent=1), encoding="utf-8")
     old = OUT / "heads.json"   # single-model layout from the first web version

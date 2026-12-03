@@ -36,7 +36,12 @@ from v2_preprocess import VARIANTS, get_backbone, load_and_preprocess
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent
-OUT = HERE / "v2"
+# Output version: MODEL_VERSION=v3 writes v3/classifier_v3.joblib etc. (default v2).
+# PREV_VERSION=v2 also scores that earlier model on the current data, and separately
+# on the frames it never saw (new images since it was trained).
+VERSION = os.environ.get("MODEL_VERSION", "v2")
+PREV_VERSION = os.environ.get("PREV_VERSION")
+OUT = HERE / VERSION
 OUT.mkdir(exist_ok=True)
 SEED = 42
 EXTS = (".jpg", ".jpeg", ".png")
@@ -117,7 +122,7 @@ def build_manifest():
             g = m.group(1) if m else p.stem
             rows.append((str(p), "old", 1, cdir.name, f"old_{g}"))
 
-    with open(OUT / "manifest_v2.csv", "w", newline="", encoding="utf-8") as fh:
+    with open(OUT / f"manifest_{VERSION}.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["path", "camera", "label", "cls", "group"])
         w.writerows(rows)
@@ -316,14 +321,39 @@ def main():
     tr = np.ones(len(rows), bool) if data == "old+new" else is_new
     final_bin = fit(make_model(kind), X[tr], y_bin[tr], groups[tr])
     final_mc = fit(make_model(kind), X[tr], y_mc[tr], groups[tr])
-    joblib.dump(final_bin, OUT / "classifier_v2.joblib")
-    joblib.dump(final_mc, OUT / "classifier_multiclass_v2.joblib")
+    joblib.dump(final_bin, OUT / f"classifier_{VERSION}.joblib")
+    joblib.dump(final_mc, OUT / f"classifier_multiclass_{VERSION}.joblib")
 
     # also evaluate the OLD model on new-camera images for comparison
     old_bin = joblib.load(HERE / "classifier.joblib")
     old_p = old_bin.predict_proba(feats["center"][is_new])[:, 1] if "center" in feats else None
 
+    prev = None
+    if PREV_VERSION:
+        pdir = HERE / PREV_VERSION
+        pmeta = json.loads((pdir / f"metrics_{PREV_VERSION}.json").read_text(encoding="utf-8"))
+        pv = pmeta["preprocess"]
+        if pv not in feats:
+            feats[pv] = extract(rows, pv)
+        pbin = joblib.load(pdir / f"classifier_{PREV_VERSION}.joblib")
+        pp = pbin.predict_proba(feats[pv][is_new])[:, 1]
+        # frames the previous model never saw: features not present in its cache
+        pz = np.load(pdir / f"features_{pv}.npz", allow_pickle=True)
+        seen = {np.round(f, 4).tobytes() for f in pz["features"]}
+        unseen = np.array([np.round(f, 4).tobytes() not in seen for f in feats[pv][is_new]])
+        prev = {"version": PREV_VERSION, "all_new_camera": bin_metrics(yb_new, pp),
+                "unseen_frames": int(unseen.sum()),
+                "unseen_events": int(len(set(g_new[unseen]))),
+                "on_unseen": (bin_metrics(yb_new[unseen], pp[unseen])
+                              if len(set(yb_new[unseen])) == 2 else
+                              {"recall_problem_or_specificity": float(((pp[unseen] >= 0.5) == yb_new[unseen]).mean()),
+                               "only_label": int(yb_new[unseen][0]) if unseen.any() else None})}
+        # the new model's out-of-fold scores on the same unseen frames, for a fair side-by-side
+        prev["new_model_cv_on_unseen"] = (bin_metrics(yb_new[unseen], p[unseen])
+                                          if len(set(yb_new[unseen])) == 2 else None)
+
     metrics = {
+        "version": VERSION,
         "trained_at": time.strftime("%Y-%m-%d %H:%M"),
         "preprocess": v,
         "model": kind,
@@ -339,14 +369,15 @@ def main():
         "per_class_new_camera": per_class,
         "per_event": event_metrics(yb_new, p, g_new),
         "old_model_on_new_camera": bin_metrics(yb_new, old_p) if old_p is not None else None,
+        "previous_model": prev,
         "all_setups": {k: {"binary": r["binary"], "multiclass_accuracy": r["multiclass_accuracy"]}
                        for k, r in results.items()},
     }
-    with open(OUT / "metrics_v2.json", "w", encoding="utf-8") as fh:
+    with open(OUT / f"metrics_{VERSION}.json", "w", encoding="utf-8") as fh:
         json.dump(metrics, fh, indent=2, ensure_ascii=False)
     print(json.dumps({k: metrics[k] for k in ["cv_binary@0.5", "cv_binary@recall95",
                                               "cv_multiclass_accuracy", "per_class_new_camera",
-                                              "old_model_on_new_camera"]}, indent=1))
+                                              "old_model_on_new_camera", "previous_model"]}, indent=1))
     print(f"\nSaved -> {OUT}")
 
 
